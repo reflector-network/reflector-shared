@@ -252,7 +252,7 @@ function __tryGetWasmUpdate(timestamp, currentWasm, newWasm) {
     if (changes.removed.length > 0)
         throw new ValidationError('Wasm can not be removed')
 
-    if (changes.added.length > 0 && changes.modified.length > 0)
+    if (changes.added.length + changes.modified.length > 1)
         throw new ValidationError('Only one wasm update can be applied at a time')
 
     const newWasmHash = changes.added.length > 0 ? changes.added[0] : changes.modified[0].newItem

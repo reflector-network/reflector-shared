@@ -1,4 +1,5 @@
 /*eslint-disable no-undef */
+const crypto = require('crypto')
 const {getDataHash} = require('../../../helpers/signatures-helper')
 const Config = require('../../../models/configs/config')
 const WasmHash = require('../../../models/configs/wasm-hash')
@@ -173,6 +174,18 @@ describe('wasm hash validation', () => {
         expect(new Config(config).issues[0]).toContain('Wasm hash is not valid')
     })
 
+    test('a wasm entry whose key differs from its type is a config issue', () => {
+        const config = JSON.parse(JSON.stringify(legacyConfig))
+        config.wasmHash = {subscriptions: {type: 'dao', hash: 'ab'.repeat(32)}}
+        const configObj = new Config(config)
+        expect(configObj.isValid).toBe(false)
+        expect(configObj.issues[0]).toMatch(/^wasmHash:/)
+    })
+
+    test('the legacy string wasm hash stays valid', () => {
+        expect(new Config(JSON.parse(JSON.stringify(legacyConfig))).isValid).toBe(true)
+    })
+
     test('WasmHash.isSameHash ignores case and rejects non-strings', () => {
         expect(WasmHash.isSameHash('ab'.repeat(32), 'AB'.repeat(32))).toBe(true)
         expect(WasmHash.isSameHash('ab'.repeat(32), 'ac'.repeat(32))).toBe(false)
@@ -261,9 +274,9 @@ describe('heartbeat and timeframe bounds', () => {
         ])
     })
 
-    test('a timeframe given as a numeric string is bounded as well', () => {
+    test('a timeframe given as a numeric string is refused as a timeframe', () => {
         expect(build({}, String(119 * minute)).issues).toEqual([
-            'contracts.CAA2NN3TSWQFI6TZVLYM7B46RXBINZFRXZFP44BM2H6OHOPRXD5OASUW.timeframe: Timeframe should be at most the price heartbeat minus 120000 ms'
+            'contracts.CAA2NN3TSWQFI6TZVLYM7B46RXBINZFRXZFP44BM2H6OHOPRXD5OASUW: timeframe: Invalid or not defined'
         ])
     })
 
@@ -299,5 +312,47 @@ describe('beam requirements', () => {
         const raw = {...oracleContractRaw}
         delete raw.feeConfig
         expect(new OracleConfig(raw).isValid).toBe(true)
+    })
+    describe('cluster secret', () => {
+        const der = (type, options, format = 'pkcs8') => {
+            const {privateKey, publicKey} = crypto.generateKeyPairSync(type, options)
+            const key = format === 'spki' ? publicKey : privateKey
+            return key.export({type: format, format: 'der'}).toString('base64')
+        }
+        const rsa = bits => der('rsa', {modulusLength: bits})
+        const withSecret = secret => {
+            const raw = JSON.parse(JSON.stringify(legacyConfig))
+            raw.clusterSecret = secret
+            return new Config(raw)
+        }
+
+        test('a 2048-bit RSA PKCS#8 key is valid', () => {
+            expect(withSecret(rsa(2048)).issues).toBeUndefined()
+        })
+
+        test('a missing secret is valid', () => {
+            const raw = JSON.parse(JSON.stringify(legacyConfig))
+            delete raw.clusterSecret
+            expect(new Config(raw).issues).toBeUndefined()
+            expect(withSecret(null).issues).toBeUndefined()
+            expect(withSecret(undefined).issues).toBeUndefined()
+        })
+
+        const bad = {
+            number: 12345,
+            object: {},
+            'not base64': 'not base64!',
+            'spki public key': der('rsa', {modulusLength: 2048}, 'spki'),
+            '1024-bit RSA': rsa(1024),
+            '4096-bit RSA': rsa(4096),
+            'EC key': der('ec', {namedCurve: 'prime256v1'})
+        }
+        test.each(Object.keys(bad))('%s is refused', name => {
+            const value = bad[name]
+            const {issues} = withSecret(value)
+            expect(issues).toEqual(['clusterSecret: Invalid or not defined'])
+            if (typeof value === 'string')
+                expect(JSON.stringify(issues)).not.toContain(value)
+        })
     })
 })

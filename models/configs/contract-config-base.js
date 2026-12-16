@@ -1,6 +1,7 @@
 const {StrKey} = require('@stellar/stellar-sdk')
 const {sortObjectKeys} = require('../../utils/serialization-helper')
 const IssuesContainer = require('../issues-container')
+const {isPositiveInteger} = require('../field-rules')
 const ContractTypes = require('./contract-type')
 
 function isLegacyContract(raw) {
@@ -31,7 +32,7 @@ module.exports = class ContractConfigBase extends IssuesContainer {
         }
         this.admin = !(raw.admin && StrKey.isValidEd25519PublicKey(raw.admin)) ? this.__addIssue(`admin: ${IssuesContainer.invalidOrNotDefined}`) : raw.admin
         this.contractId = !(raw.contractId && StrKey.isValidContract(raw.contractId)) ? this.__addIssue(`contractId: ${IssuesContainer.invalidOrNotDefined}`) : raw.contractId
-        this.fee = !(raw.fee && raw.fee > 0 && !isNaN(raw.fee)) ? this.__addIssue(`fee: ${IssuesContainer.invalidOrNotDefined}`) : raw.fee
+        this.fee = !(raw.fee && raw.fee > 0 && !isNaN(raw.fee) && isPositiveInteger(raw.fee)) ? this.__addIssue(`fee: ${IssuesContainer.invalidOrNotDefined}`) : raw.fee
         this.type = !(raw.type && ContractTypes.isValidType(raw.type)) ? this.__addIssue(`type: ${IssuesContainer.invalidOrNotDefined}`) : raw.type
     }
 

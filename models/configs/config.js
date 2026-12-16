@@ -1,3 +1,4 @@
+const crypto = require('crypto')
 const {StrKey} = require('@stellar/stellar-sdk')
 const Node = require('../node')
 const {sortObjectKeys} = require('../../utils/serialization-helper')
@@ -5,6 +6,7 @@ const {areMapsEqual, mapToPlainObject} = require('../../utils/map-helper')
 const {getDataHash, getSignaturePayloadHash} = require('../../helpers/signatures-helper')
 const IssuesContainer = require('../issues-container')
 const Asset = require('../assets/asset')
+const {isBoundedString, isNonNegativeInteger} = require('../field-rules')
 const ContractTypes = require('./contract-type')
 const OracleConfig = require('./oracle-config')
 const SubscriptionsConfig = require('./subscriptions-config')
@@ -24,6 +26,20 @@ const heartbeatTimeframeMargin = 2 * 60 * 1000
 /**
  * @typedef {import('./contract-config-base')} ContractConfigBase
  */
+
+const base64Regex = /^[A-Za-z0-9+/]+={0,2}$/
+
+//the cluster secret is base64 of a 2048-bit RSA private key in PKCS#8 form
+function isValidClusterSecret(secret) {
+    if (typeof secret !== 'string' || secret.length % 4 !== 0 || !base64Regex.test(secret))
+        return false
+    try {
+        const key = crypto.createPrivateKey({key: Buffer.from(secret, 'base64'), format: 'der', type: 'pkcs8'})
+        return key.asymmetricKeyType === 'rsa' && key.asymmetricKeyDetails.modulusLength === 2048
+    } catch (e) {
+        return false
+    }
+}
 
 function getContract(raw) {
     switch (raw.type) {
@@ -56,7 +72,10 @@ function getWasmHash(raw) {
     for (const key of keys) {
         if (wasmMap.has(key))
             throw new Error(`Duplicate contract type: ${key}`)
-        wasmMap.set(key, new WasmHash(raw[key]))
+        const item = new WasmHash(raw[key])
+        if (item.type !== key)
+            throw new Error(`Wasm hash key ${key} does not match its type ${item.type}`)
+        wasmMap.set(key, item)
     }
     return wasmMap
 }
@@ -80,6 +99,8 @@ module.exports = class Config extends IssuesContainer {
         this.__setPriceHeartbeat(raw.priceHeartbeat)
         this.__validateTimeframes()
         this.clusterSecret = raw.clusterSecret
+        if (raw.clusterSecret != null && !isValidClusterSecret(raw.clusterSecret))
+            this.__addIssue(`clusterSecret: ${IssuesContainer.invalidOrNotDefined}`)
     }
 
     /**
@@ -223,6 +244,8 @@ module.exports = class Config extends IssuesContainer {
         try {
             if (!network)
                 throw new Error(IssuesContainer.notDefined)
+            if (!isBoundedString(network))
+                throw new Error('Network should be a string of 1 to 256 characters')
             this.network = network
         } catch (err) {
             this.__addIssue(`network: ${err.message}`)
@@ -233,7 +256,7 @@ module.exports = class Config extends IssuesContainer {
         try {
             if (!decimals)
                 return
-            if (decimals < 0 || isNaN(decimals))
+            if (decimals < 0 || isNaN(decimals) || !isNonNegativeInteger(decimals))
                 throw new Error('Decimals should be a number')
             this.decimals = decimals
         } catch (err) {
@@ -284,7 +307,8 @@ module.exports = class Config extends IssuesContainer {
         for (const [contractId, contract] of this.contracts) {
             if (!(contract instanceof OracleConfig))
                 continue
-            //Number(), so a timeframe given as a numeric string is bounded too (OracleConfig accepts one)
+            //OracleConfig refuses a timeframe that is not a positive whole number, a numeric string included, and keeps
+            //null for it: Number(null) is 0, which passes this bound, so that oracle has only its own issue
             const timeframe = Number(contract.timeframe)
             if (!Number.isFinite(timeframe))
                 continue

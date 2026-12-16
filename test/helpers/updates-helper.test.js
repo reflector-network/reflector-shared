@@ -388,7 +388,7 @@ describe('updates helper', () => {
                         type: "oracle",
                         hash: rawConfig.wasmHash
                     },
-                    subscriptions: {
+                    dao: {
                         type: "dao",
                         hash: '551723e0178208dd25c950bf78ab5618d47257a594654bbcaaf6cec8dc8c241c'
                     }
@@ -428,22 +428,57 @@ describe('updates helper', () => {
         expect(updates.get(dao)).toBeInstanceOf(DAODepositsUpdate)
     })
 
+    const otherHash = '651723e0178208dd25c950bf78ab5618d47257a594654bbcaaf6cec8dc8c241c'
+    const oneWasmMessage = 'Only one wasm update can be applied at a time'
+
     test('buildUpdates, update wasm test (multiple)', () => {
-        try {
-            const config = new Config(rawConfig)
-            const newConfig = new Config({
-                ...rawConfig,
-                ...{
-                    wasmHash: {
-                        oracle: '551723e0178208dd25c950bf78ab5618d47257a594654bbcaaf6cec8dc8c241c',
-                        subcriptions: '551723e0178208dd25c950bf78ab5618d47257a594654bbcaaf6cec8dc8c241c'
-                    }
-                }
-            })
-            expect(() => buildUpdates(1, config, newConfig)).toThrow(ValidationError)
-        } catch (e) {
-            console.log(e)
-        }
+        const config = new Config(rawConfig)
+        const newConfig = new Config({
+            ...rawConfig,
+            wasmHash: {
+                oracle: {type: 'oracle', hash: otherHash},
+                subscriptions: {type: 'subscriptions', hash: otherHash}
+            }
+        })
+        expect(newConfig.isValid).toBe(true)
+        expect(() => buildUpdates(1, config, newConfig)).toThrow(ValidationError)
+        expect(() => buildUpdates(1, config, newConfig)).toThrow(oneWasmMessage)
+    })
+
+    test('buildUpdates, two added wasm entries are refused', () => {
+        const config = new Config(rawConfig)
+        const newConfig = new Config({
+            ...rawConfig,
+            wasmHash: {
+                oracle: {type: 'oracle', hash: rawConfig.wasmHash},
+                oracle_beam: {type: 'oracle_beam', hash: otherHash},
+                dao: {type: 'dao', hash: otherHash}
+            }
+        })
+        expect(newConfig.isValid).toBe(true)
+        expect(() => buildUpdates(1, config, newConfig)).toThrow(ValidationError)
+        expect(() => buildUpdates(1, config, newConfig)).toThrow(oneWasmMessage)
+    })
+
+    test('buildUpdates, two changed wasm entries are refused', () => {
+        const current = new Config({
+            ...rawConfig,
+            wasmHash: {
+                oracle: {type: 'oracle', hash: rawConfig.wasmHash},
+                subscriptions: {type: 'subscriptions', hash: rawConfig.wasmHash}
+            }
+        })
+        const newConfig = new Config({
+            ...rawConfig,
+            wasmHash: {
+                oracle: {type: 'oracle', hash: otherHash},
+                subscriptions: {type: 'subscriptions', hash: otherHash}
+            }
+        })
+        expect(current.isValid).toBe(true)
+        expect(newConfig.isValid).toBe(true)
+        expect(() => buildUpdates(1, current, newConfig)).toThrow(ValidationError)
+        expect(() => buildUpdates(1, current, newConfig)).toThrow(oneWasmMessage)
     })
 
     test('buildUpdates, update wasm test (remove)', () => {

@@ -117,7 +117,11 @@ module.exports = class ConfigEnvelope {
     isPayloadEqual(otherEnvelope) {
         if (!otherEnvelope)
             return false
-        return this.config.equals(otherEnvelope.config)
-            && this.timestamp === otherEnvelope.timestamp
+        try {
+            return this.timestamp === otherEnvelope.timestamp
+                && this.config.getHash() === otherEnvelope.config.getHash()
+        } catch (e) {
+            return false
+        }
     }
 }
