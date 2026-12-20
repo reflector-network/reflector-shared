@@ -1,6 +1,7 @@
 const {Asset: StellarAsset, StrKey} = require('@stellar/stellar-sdk')
 const {encodeAssetContractId} = require('../../utils/contractId-helper')
 const {sortObjectKeys} = require('../../utils/serialization-helper')
+const {isBoundedString, isNonNegativeInteger} = require('../field-rules')
 const AssetType = require('./asset-type')
 
 class Asset {
@@ -16,6 +17,13 @@ class Asset {
 
         if (!AssetType.isValidType(type))
             throw new Error(`Asset type is invalid: ${type}`)
+
+        if (!Number.isSafeInteger(type))
+            throw new Error(`Asset type is invalid: ${type}`)
+        if (!isBoundedString(code))
+            throw new Error('Asset code must be a string of 1 to 256 characters')
+        if (threshold !== undefined && !isNonNegativeInteger(threshold))
+            throw new Error('Asset threshold must be a non-negative integer')
 
         switch (type) {
             case AssetType.STELLAR: {

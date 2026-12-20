@@ -170,3 +170,64 @@ describe('malformed envelope input is a validation error', () => {
         expect(new ConfigEnvelope({config: raw, signatures: [], timestamp: 0}).timestamp).toBe(0)
     })
 })
+
+describe('ConfigEnvelope.isPayloadEqual', () => {
+    const wasm = 'a'.repeat(64)
+
+    function make(mutate = () => {
+    }, timestamp = 0) {
+        const raw = buildRawConfig()
+        mutate(raw)
+        return new ConfigEnvelope({config: raw, signatures: [], timestamp})
+    }
+
+    test('two envelopes built from one JSON are equal', () => {
+        expect(make().isPayloadEqual(make())).toBe(true)
+    })
+
+    test('another timestamp is not equal', () => {
+        expect(make(undefined, 1).isPayloadEqual(make(undefined, 2))).toBe(false)
+    })
+
+    test('nothing is not equal', () => {
+        expect(make().isPayloadEqual(null)).toBe(false)
+        expect(make().isPayloadEqual(undefined)).toBe(false)
+    })
+
+    test('a missing cache size and a zero one are not equal', () => {
+        const first = make(raw => {
+            raw.contracts[Object.keys(raw.contracts)[0]].cacheSize = 0
+        })
+        expect(first.isPayloadEqual(make())).toBe(false)
+    })
+
+    test('the legacy and the new contract form are not equal', () => {
+        const id = 'CAA2NN3TSWQFI6TZVLYM7B46RXBINZFRXZFP44BM2H6OHOPRXD5OASUW'
+        const modern = make(raw => {
+            raw.contracts[id].contractId = id
+            raw.contracts[id].type = 'oracle'
+            delete raw.contracts[id].oracleId
+        })
+        expect(modern.isPayloadEqual(make())).toBe(false)
+    })
+
+    test('a wasm hash as a string and as a map are not equal', () => {
+        const legacy = make(raw => {
+            raw.wasmHash = wasm
+        })
+        const modern = make(raw => {
+            raw.wasmHash = {oracle: wasm}
+        })
+        expect(legacy.isPayloadEqual(modern)).toBe(false)
+    })
+
+    test('one side with baseAssets and the other without is not equal and does not throw', () => {
+        const withBase = make(raw => {
+            raw.baseAssets = {exchanges: {code: 'USD', type: 2}}
+        })
+        const without = make()
+        expect(() => withBase.isPayloadEqual(without)).not.toThrow()
+        expect(withBase.isPayloadEqual(without)).toBe(false)
+        expect(without.isPayloadEqual(withBase)).toBe(false)
+    })
+})

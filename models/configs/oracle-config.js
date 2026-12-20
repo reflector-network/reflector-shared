@@ -1,15 +1,16 @@
 const Asset = require('../assets/asset')
 const {sortObjectKeys} = require('../../utils/serialization-helper')
 const IssuesContainer = require('../issues-container')
+const {isBoundedString, isNonNegativeInteger, isPositiveInteger, isDigitString} = require('../field-rules')
 const ContractConfigBase = require('./contract-config-base')
 
 module.exports = class OracleConfig extends ContractConfigBase {
     constructor(raw) {
         super(raw)
-        this.timeframe = !(raw.timeframe && raw.timeframe > 0 && !isNaN(raw.timeframe)) ? this.__addIssue(`timeframe: ${IssuesContainer.invalidOrNotDefined}`) : raw.timeframe
+        this.timeframe = !(raw.timeframe && raw.timeframe > 0 && !isNaN(raw.timeframe) && isPositiveInteger(raw.timeframe)) ? this.__addIssue(`timeframe: ${IssuesContainer.invalidOrNotDefined}`) : raw.timeframe
         if (this.timeframe % (1000 * 60) !== 0)
             this.__addIssue('timeframe: Timeframe should be minutes in milliseconds')
-        this.period = !(raw.period && !isNaN(raw.period) && raw.period > raw.timeframe) ? this.__addIssue(`period: ${IssuesContainer.invalidOrNotDefined}`) : raw.period
+        this.period = !(raw.period && !isNaN(raw.period) && raw.period > raw.timeframe && isPositiveInteger(raw.period)) ? this.__addIssue(`period: ${IssuesContainer.invalidOrNotDefined}`) : raw.period
 
         this.__assignDecimals(raw.decimals)
 
@@ -54,6 +55,8 @@ module.exports = class OracleConfig extends ContractConfigBase {
         try {
             if (!dataSource)
                 throw new Error(IssuesContainer.notDefined)
+            if (!isBoundedString(dataSource))
+                throw new Error('Data source should be a string of 1 to 256 characters')
             this.dataSource = dataSource
         } catch (err) {
             this.__addIssue(`dataSource: ${err.message}`)
@@ -64,7 +67,7 @@ module.exports = class OracleConfig extends ContractConfigBase {
         try {
             if (!decimals && decimals !== 0)
                 return
-            if (decimals < 0 || isNaN(decimals))
+            if (decimals < 0 || isNaN(decimals) || !isNonNegativeInteger(decimals))
                 throw new Error('Decimals should be a positive number')
             this.decimals = decimals
             this.__decimalsSet = true
@@ -79,7 +82,7 @@ module.exports = class OracleConfig extends ContractConfigBase {
                 this.cacheSize = 0
                 return
             }
-            if (cacheSize < 0 || isNaN(cacheSize))
+            if (cacheSize < 0 || isNaN(cacheSize) || !isNonNegativeInteger(cacheSize))
                 throw new Error('Cache size should be a positive number')
             this.cacheSize = cacheSize
             this.__cacheSizeSet = true
@@ -92,7 +95,7 @@ module.exports = class OracleConfig extends ContractConfigBase {
         try {
             if (!feeConfig)
                 return
-            if (!feeConfig.fee || typeof feeConfig.fee !== 'string' || !BigInt(feeConfig.fee))
+            if (!feeConfig.fee || typeof feeConfig.fee !== 'string' || !isDigitString(feeConfig.fee) || !BigInt(feeConfig.fee))
                 throw new Error('feeConfig.fee must be a BigInt string')
             if (!feeConfig.token || typeof feeConfig.token !== 'string')
                 throw new Error('feeConfig.token must be a string')

@@ -3,14 +3,15 @@ const {mapToPlainObject, areMapsEqual} = require('../../utils/map-helper')
 const {sortObjectKeys} = require('../../utils/serialization-helper')
 const IssuesContainer = require('../issues-container')
 const BallotCategories = require('../ballot-categories')
+const {isAmount, isPositiveInteger} = require('../field-rules')
 const ContractConfigBase = require('./contract-config-base')
 
 
 module.exports = class DAOConfig extends ContractConfigBase {
     constructor(raw) {
         super(raw)
-        this.initAmount = !(raw.initAmount && !isNaN(raw.initAmount) && raw.initAmount > 0) ? this.__addIssue(`initAmount: ${IssuesContainer.invalidOrNotDefined}`) : raw.initAmount
-        this.startDate = !(raw.startDate && !isNaN(raw.startDate) && raw.startDate > 0) ? this.__addIssue(`startDate: ${IssuesContainer.invalidOrNotDefined}`) : raw.startDate
+        this.initAmount = !(raw.initAmount && !isNaN(raw.initAmount) && raw.initAmount > 0 && isAmount(raw.initAmount)) ? this.__addIssue(`initAmount: ${IssuesContainer.invalidOrNotDefined}`) : raw.initAmount
+        this.startDate = !(raw.startDate && !isNaN(raw.startDate) && raw.startDate > 0 && isPositiveInteger(raw.startDate)) ? this.__addIssue(`startDate: ${IssuesContainer.invalidOrNotDefined}`) : raw.startDate
         this.token = !(raw.token && StrKey.isValidContract(raw.token)) ? this.__addIssue(`token: ${IssuesContainer.invalidOrNotDefined}`) : raw.token
         this.developer = !(raw.developer && StrKey.isValidEd25519PublicKey(raw.developer)) ? this.__addIssue(`developer: ${IssuesContainer.invalidOrNotDefined}`) : raw.developer
 
@@ -56,7 +57,7 @@ module.exports = class DAOConfig extends ContractConfigBase {
                     continue
                 }
                 const deposit = depositParams[category]
-                if (isNaN(deposit) || deposit < 0) {
+                if (isNaN(deposit) || deposit < 0 || !isAmount(deposit)) {
                     this.__addIssue(`${category}: invalid deposit value '${deposit}'`)
                     continue
                 }
